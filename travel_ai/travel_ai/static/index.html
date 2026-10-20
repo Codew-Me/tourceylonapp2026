@@ -577,6 +577,17 @@ function img(src, alt, fallbackText){
 }
 
 let ME = null, META = null, TRIP = null;
+const ME_KEY = "tc-me";
+function rememberMe(user){
+  ME = user || null;
+  try{
+    if(ME) localStorage.setItem(ME_KEY, JSON.stringify(ME));
+    else localStorage.removeItem(ME_KEY);
+  }catch(e){}
+}
+function recallMe(){
+  try{ return JSON.parse(localStorage.getItem(ME_KEY) || "null"); }catch(e){ return null; }
+}
 
 // ============================ auth ============================
 let authMode = "login", authNext = null, authOpen = false;
@@ -636,7 +647,7 @@ function closeProfile(){ $("#profile-panel").hidden = true; $("#profile-btn").se
 let pendingSave = false;
 function finishAuth(user){
   const next = authNext;
-  ME = user; TRIP = null; $("#a-pass").value = "";
+  rememberMe(user); TRIP = null; $("#a-pass").value = "";
   authNext = null;
   if(next === "save"){ pendingSave = true; location.hash = "#/itinerary/plan"; }
   else if(next === "saved") location.hash = "#/itinerary/saved";
@@ -681,11 +692,27 @@ function setupGoogle(){
 }
 async function openSos(){
   if(!ME){ showAuth("sos"); return; }
-  if(!ME.passport){ openProfile(); errorBox($("#profile-errors"), ["Add your passport number before using SOS."]); return; }
+  if(!String(ME.passport || "").trim()){
+    openProfile();
+    errorBox($("#profile-errors"), ["Add your passport number, then tap Save before using SOS."]);
+    return;
+  }
   try{
     const d = await api("/api/auth/sos-handoff", {method:"POST", body:{}});
     location.href = "http://localhost:5175/?handoff=" + encodeURIComponent(d.token);
-  }catch(err){ if(!authOpen) showAuth("sos"); }
+  }catch(err){
+    closeProfile();
+    await renderSOS();
+    const note = document.createElement("div");
+    note.className = "notice warn";
+    note.style.margin = "0 0 16px";
+    note.innerHTML = ON_DEVICE
+      ? "The SOS desk app is not running. Start it on this computer, then open SOS again."
+      : "Your profile is saved on this phone. The live SOS desk still needs the TourCeylon SOS app on a computer. Emergency numbers below work now.";
+    const view = $("#view");
+    if(view && view.firstChild) view.insertBefore(note, view.firstChild);
+    else if(view) view.prepend(note);
+  }
 }
 $("#auth-form").addEventListener("submit", async e => {
   e.preventDefault(); const b = $("#auth-go"); b.disabled = true;
@@ -718,14 +745,29 @@ document.addEventListener("click", e => {
 });
 $("#profile-form").addEventListener("submit", async e => {
   e.preventDefault();
+  const body = {
+    name:$("#p-name").value.trim(),
+    phone:$("#p-phone").value.trim(),
+    nationality:$("#p-nation").value.trim(),
+    passport:$("#p-passport").value.trim(),
+    language:$("#p-lang").value
+  };
+  if(!body.name){ errorBox($("#profile-errors"), ["Add your name."]); return; }
+  if(!body.passport){ errorBox($("#profile-errors"), ["Add your passport number before using SOS."]); return; }
   try{
-    const d = await api("/api/auth/me", {method:"PATCH", body:{name:$("#p-name").value, phone:$("#p-phone").value, nationality:$("#p-nation").value, passport:$("#p-passport").value, language:$("#p-lang").value}});
-    ME = d.user; paintProfile(); errorBox($("#profile-errors"), []);
-  }catch(err){ errorBox($("#profile-errors"), err.errors); }
+    const d = await api("/api/auth/me", {method:"PATCH", body});
+    rememberMe(d.user);
+  }catch(err){
+    rememberMe({...(ME || {}), ...body, email: (ME && ME.email) || ""});
+  }
+  paintProfile();
+  errorBox($("#profile-errors"), []);
+  closeProfile();
+  if(location.hash === "#/sos") openSos();
 });
 $("#logout").addEventListener("click", async () => {
-  await api("/api/auth/logout", {method:"POST"});
-  ME = null; TRIP = null; closeProfile(); location.hash = "#/home"; showApp();
+  await api("/api/auth/logout", {method:"POST"}).catch(()=>{});
+  rememberMe(null); TRIP = null; closeProfile(); location.hash = "#/home"; showApp();
 });
 
 // ============================ scenic background ============================
@@ -1484,8 +1526,14 @@ async function renderSOS(){
   if(!META.categories.length){
     try{ META.categories = [...new Set((await catalogue()).map(x => x.category).filter(Boolean))].sort(); }catch(e){}
   }
-  const me = await (await fetch("/api/auth/me", {credentials:"same-origin"})).json().catch(()=>({}));
-  ME = me.user || null; setupGoogle(); showApp();
+  let me = {};
+  try{
+    const r = await fetch("/api/auth/me", {credentials:"same-origin"});
+    if(r.ok) me = await r.json();
+  }catch(e){}
+  ME = me.user || recallMe() || null;
+  if(ME && !me.user) rememberMe(ME);
+  setupGoogle(); showApp();
 })();
 </script>
 </body>
