@@ -560,6 +560,9 @@ const fmtDate = iso => new Date(iso + "T00:00").toLocaleDateString("en-GB", {wee
 const shortDate = iso => new Date(iso + "T00:00").toLocaleDateString("en-GB", {day:"numeric", month:"short"});
 const initials = n => String(n||"?").split(/\s+/).filter(Boolean).slice(0, 2).map(w=>w[0]).join("").toUpperCase();
 const SPLIT_COLORS = {Accommodation:"#1E5A43", Food:"#E9A23B", Travel:"#2C7A86", Shopping:"#8A5A9E", Other:"#7D8B84"};
+const ON_DEVICE = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+const WELLNESS_URL = ON_DEVICE ? "http://127.0.0.1:5003/" : "/static/wellness/index.html";
+const RISK_URL = ON_DEVICE ? "http://127.0.0.1:5182/" : "/static/risk/index.html";
 async function api(path, opts={}){
   const r = await fetch(path, {headers:{"Content-Type":"application/json"}, credentials:"same-origin", ...opts,
     body: opts.body && typeof opts.body !== "string" ? JSON.stringify(opts.body) : opts.body});
@@ -605,7 +608,7 @@ function paintProfile(){
   const btn = $("#profile-btn"), initial = $("#who-initial");
   const who = ME ? initials(ME.name) : "";
   document.querySelectorAll('a[data-tab="wellness"], a[data-tab="risk"]').forEach((a) => {
-    const url = new URL(a.href);
+    const url = new URL(a.dataset.tab === "wellness" ? WELLNESS_URL : RISK_URL, location.origin);
     if(who) url.searchParams.set("who", who);
     else url.searchParams.delete("who");
     a.href = url.toString();
@@ -772,9 +775,9 @@ async function route(){
   if(tab === "profile"){ openProfile(); return renderHome(); }
   if(tab === "home") return renderHome();
   if(tab === "itinerary") return renderItinerary(parts[1] || "plan");
-  if(tab === "wellness"){ location.href = "http://127.0.0.1:5003/"; return; }
+  if(tab === "wellness"){ location.href = WELLNESS_URL; return; }
   if(tab === "risk"){
-    const url = new URL("http://127.0.0.1:5182/");
+    const url = new URL(RISK_URL, location.origin);
     const who = ME ? initials(ME.name) : "";
     if(who) url.searchParams.set("who", who);
     location.href = url.toString();
@@ -886,9 +889,13 @@ function paintRiskSlots(root){
 function refreshRiskSlots(root){
   return ensureRiskRows().then(() => { if(!root || root.isConnected) paintRiskSlots(root || document); });
 }
+function attrPhoto(a, fallback){
+  const src = a.image || (a.has_image ? `/api/attractions/${a.id}/image` : "");
+  return src ? img(src, a.name, fallback || "") : esc(fallback || "");
+}
 function attrCard(a){
   return `<article class="card">
-    <div class="ph">${a.has_image ? img(`/api/attractions/${a.id}/image`, a.name, a.name[0]) : esc(a.name[0])}</div>
+    <div class="ph">${attrPhoto(a, a.name[0])}</div>
     <div class="body">
       <h3>${esc(a.name)}</h3>
       <div class="card-risk" data-risk-name="${esc(a.name)}"></div>
@@ -901,7 +908,7 @@ function openAttr(id){
   const a = homeState.items.find(x => x.id === id); if(!a) return;
   const d = $("#attr-dialog");
   d.innerHTML = `<button class="close" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
-    ${a.has_image ? `<div class="ph">${img(`/api/attractions/${a.id}/image`, a.name, "")}</div>` : ""}
+    ${a.image || a.has_image ? `<div class="ph">${attrPhoto(a, "")}</div>` : ""}
     <div class="inner"><h2>${esc(a.name)}</h2>
       <div class="card-risk" data-risk-name="${esc(a.name)}" style="margin-bottom:8px"></div>
       <div class="meta" style="color:var(--muted);margin-bottom:10px">${esc(a.area)}, ${esc(a.destination)} district. ${esc(a.category)}, rated ${a.rating.toFixed(1)}. Best months: ${esc(a.best_months)}.</div>
