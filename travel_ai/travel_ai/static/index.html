@@ -810,15 +810,33 @@ async function renderHome(){
   loadHome(true);
   queueScene();
 }
+let CATALOGUE = null;
+async function catalogue(){
+  if(CATALOGUE) return CATALOGUE;
+  const r = await fetch("/static/attractions.json");
+  if(!r.ok) throw new Error("catalogue");
+  CATALOGUE = await r.json();
+  return CATALOGUE;
+}
 async function loadHome(reset){
   if(reset){ homeState.page = 1; homeState.items = []; }
-  const p = new URLSearchParams({q:homeState.q, category:homeState.category, page:homeState.page, per_page:12});
-  const d = await api("/api/attractions?" + p);
-  homeState.items = homeState.items.concat(d.items); homeState.total = d.total;
+  const per = 12;
+  try{
+    const p = new URLSearchParams({q:homeState.q, category:homeState.category, page:homeState.page, per_page:per});
+    const d = await api("/api/attractions?" + p);
+    homeState.items = homeState.items.concat(d.items); homeState.total = d.total;
+  }catch(e){
+    const all = await catalogue().catch(() => []);
+    const q = homeState.q.trim().toLowerCase();
+    const cat = homeState.category;
+    const matched = all.filter(x => (!cat || x.category === cat) && (!q || (x.name + " " + x.destination + " " + x.area + " " + (x.activities || []).join(" ")).toLowerCase().includes(q)));
+    homeState.total = matched.length;
+    homeState.items = matched.slice(0, homeState.page * per);
+  }
   const g = $("#h-grid"); if(!g) return;
   g.innerHTML = homeState.items.length ? homeState.items.map(attrCard).join("") : `<div class="empty">No places match that search. Try another word or category.</div>`;
   refreshRiskSlots(g);
-  $("#h-more").hidden = homeState.items.length >= d.total;
+  $("#h-more").hidden = homeState.items.length >= homeState.total;
   g.onclick = e => { const b = e.target.closest("[data-open]"); if(b) openAttr(+b.dataset.open); };
 }
 const RISK_NAME_ALIAS = {
@@ -913,6 +931,7 @@ async function renderItinerary(sub){
     <div class="it-layout"><aside class="side"><nav aria-label="Itinerary sections" id="side"></nav></aside><section id="panel"><p class="loading">Loading…</p></section></div>`;
   queueScene();
   await trip().catch(()=>{});
+  if(!TRIP) TRIP = {inputs:null, split:{Accommodation:40, Food:20, Travel:20, Shopping:10, Other:10}, selections:{guides:[], agencies:[], shops:[]}, itinerary:null};
   drawSide(sub);
   ({plan:renderPlan, saved:renderSaved, budget:renderBudget, guides:()=>renderDir("guides"), agencies:()=>renderDir("agencies"), shopping:()=>renderDir("shops")})[sub]();
 }
@@ -967,7 +986,7 @@ function renderForm(p, isEdit){
         comfort_level:(document.querySelector('input[name="p-c"]:checked')||{}).value,
         meal_plan:(document.querySelector('input[name="p-m"]:checked')||{}).value}});
       renderPlanView($("#panel"));
-    }catch(err){ if(err.errors){ errorBox($("#p-err"), err.errors); $("#p-err").scrollIntoView({block:"center"}); } }
+    }catch(err){ errorBox($("#p-err"), err.errors || ["The trip planner could not be reached. Open the app on this computer, then try again."]); $("#p-err").scrollIntoView({block:"center"}); }
     finally{ if($("#p-go")){ b.disabled = false; b.textContent = isEdit ? "Update my itinerary" : "Create my itinerary"; } }
   });
 }
@@ -1305,7 +1324,11 @@ async function renderSOS(){
 
 // ============================ start ============================
 (async function(){
-  try{ META = await (await fetch("/api/meta")).json(); }catch(e){ META = {comfort_levels:["Budget","Standard","Mid-range","Luxury"], categories:[], guide_categories:[], guide_languages:[], shop_kinds:[]}; }
+  try{ META = await (await fetch("/api/meta")).json(); }catch(e){ META = null; }
+  if(!META || !Array.isArray(META.categories)) META = {comfort_levels:["Budget","Standard","Mid-range","Luxury"], categories:[], guide_categories:[], guide_languages:[], shop_kinds:[]};
+  if(!META.categories.length){
+    try{ META.categories = [...new Set((await catalogue()).map(x => x.category).filter(Boolean))].sort(); }catch(e){}
+  }
   const me = await (await fetch("/api/auth/me", {credentials:"same-origin"})).json().catch(()=>({}));
   ME = me.user || null; setupGoogle(); showApp();
 })();
