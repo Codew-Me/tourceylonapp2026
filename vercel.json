@@ -2,9 +2,9 @@
   "functions": {
     "api/index.py": {
       "memory": 1024,
-      "maxDuration": 30,
+      "maxDuration": 10,
       "includeFiles": "api/data/**",
-      "excludeFiles": "{risk-management1_final_20261018_153823/**,wellness/**,travel_ai/**,tour-ceylon-sos/frontend/**,tour-ceylon-sos/backend/data/**,tour-ceylon-sos/backend/tests/**,tour-ceylon-sos/backend/uploads/**,tour-ceylon-sos/backend/**/*.xlsx,tour-ceylon-sos/backend/**/*.csv,tour-ceylon-sos/immigration/**,**/*.db}"
+      "excludeFiles": "{risk-management1_final_20261018_153823/**,wellness/**,travel_ai/**,tour-ceylon-sos/frontend/**,tour-ceylon-sos/backend/data/**,tour-ceylon-sos/backend/tests/**,tour-ceylon-sos/immigration/**,**/*.db,**/*.xlsx,**/*.csv}"
     }
   },
   "rewrites": [
