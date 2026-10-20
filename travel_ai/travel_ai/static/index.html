@@ -830,6 +830,109 @@ async function catalogue(){
   CATALOGUE = await r.json();
   return CATALOGUE;
 }
+const HOSTED_TRIP_KEY = "tc-hosted-trip";
+function rememberHosted(trip){ try{ sessionStorage.setItem(HOSTED_TRIP_KEY, JSON.stringify(trip)); }catch(e){} }
+function recallHosted(){ try{ return JSON.parse(sessionStorage.getItem(HOSTED_TRIP_KEY) || "null"); }catch(e){ return null; } }
+function tripFieldErrors(body){
+  const errors = [];
+  if(String(body.experience_message || "").trim().length < 3) errors.push("Tell us the experience you want, for example: peaceful nature and waterfalls.");
+  const arr = Date.parse(body.arrival_date + "T" + body.arrival_time);
+  const dep = Date.parse(body.departure_date + "T" + body.departure_time);
+  if(Number.isNaN(arr) || Number.isNaN(dep)) errors.push("Add your arrival and departure dates and times.");
+  else if(dep <= arr) errors.push("Departure needs to be after arrival.");
+  else if((new Date(body.departure_date + "T00:00:00") - new Date(body.arrival_date + "T00:00:00")) / 86400000 > 21) errors.push("Trips can be up to 21 nights.");
+  const budget = Number(String(body.budget || "").replace(/,/g, ""));
+  if(!(budget >= 1000)) errors.push("Add your total budget in LKR (at least 1,000).");
+  if(!["Budget","Standard","Mid-range","Luxury"].includes(body.comfort_level)) errors.push("Choose a comfort level.");
+  if(!["BB","HB","FB"].includes(body.meal_plan)) errors.push("Choose a meal plan.");
+  return errors;
+}
+function clock(mins){
+  mins = ((mins % 1440) + 1440) % 1440;
+  return String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+}
+function shiftDate(iso, days){
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+async function hostedTrip(body){
+  const places = await catalogue();
+  const words = String(body.experience_message).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3);
+  const scored = places.map(place => {
+    const blob = [place.name, place.destination, place.area, place.category, ...(place.moods || []), ...(place.activities || []), place.details].join(" ").toLowerCase();
+    const hits = words.reduce((n, w) => n + (blob.includes(w) ? (place.name.toLowerCase().includes(w) ? 5 : 2) : 0), 0);
+    return {place, hits, score: hits + (place.rating || 0) / 10};
+  }).sort((a, b) => b.score - a.score);
+  const matched = scored.filter(row => row.hits > 0);
+  const pool = (matched.length ? matched : scored).map(row => row.place);
+  const nights = Math.max(1, Math.round((new Date(body.departure_date + "T00:00:00") - new Date(body.arrival_date + "T00:00:00")) / 86400000));
+  const dayCount = Math.max(0, nights - 1);
+  const chosen = [];
+  const seen = new Set();
+  pool.forEach(place => {
+    if(chosen.length >= dayCount * 2 || seen.has(place.name)) return;
+    seen.add(place.name);
+    chosen.push(place);
+  });
+  const nightsPrice = {Budget:10000, Standard:16000, "Mid-range":28000, Luxury:60000}[body.comfort_level] || 28000;
+  const mealMul = {BB:1, HB:1.15, FB:1.35}[body.meal_plan] || 1;
+  const perNight = Math.round(nightsPrice * mealMul);
+  const stayTown = (chosen[0] && (chosen[0].area || chosen[0].destination)) || "Colombo";
+  const stay = {
+    name: "Stay in " + stayTown, category: body.comfort_level, town: stayTown, rating: 4.2, rating_count: 0,
+    meal_plan: body.meal_plan, price_per_night_min: Math.round(perNight * 0.85), price_per_night_max: Math.round(perNight * 1.15),
+    nights, cost_estimate: perNight * nights, address: stayTown + ", Sri Lanka", tel: "", mobile: "", email: "", web: "",
+    check_in: body.arrival_date, check_out: body.departure_date
+  };
+  const visitOf = (place, start) => ({
+    attraction: place.name, destination: place.destination, area: place.area, category: place.category,
+    mood: (place.moods && place.moods[0]) || "", rating: Number(place.rating) || 0,
+    start: clock(start), end: clock(start + 120), duration_min: 120,
+    activities: (place.activities || []).map(title => ({title, description: ""})),
+    details: place.details || "", image: place.image || ""
+  });
+  const days = [{
+    day: 0, date: body.arrival_date, kind: "Arrival", visits: [], shops: [], stay_tonight: stay,
+    events: [
+      {time: body.arrival_time, type: "arrival", text: "Arrive at Bandaranaike International Airport (Katunayake)"},
+      {time: clock((Number(body.arrival_time.slice(0,2)) * 60 + Number(body.arrival_time.slice(3,5))) + 150), type: "check-in", text: "Check in at " + stay.name + " (" + body.meal_plan + ")"}
+    ]
+  }];
+  for(let i = 0; i < dayCount; i++){
+    const pair = chosen.slice(i * 2, i * 2 + 2).map((place, n) => visitOf(place, 9 * 60 + n * 150));
+    days.push({
+      day: i + 1, date: shiftDate(body.arrival_date, i + 1), kind: "Sightseeing", events: [], shops: [],
+      center: pair[0] ? {label: pair[0].area || pair[0].destination} : null,
+      visits: pair, stay_tonight: stay
+    });
+  }
+  days.push({
+    day: dayCount + 1, date: body.departure_date, kind: "Departure", visits: [], shops: [], stay_tonight: null,
+    events: [
+      {time: "Morning", type: "check-out", text: "Breakfast and check-out from " + stay.name},
+      {time: body.departure_time, type: "departure", text: "Departure from Bandaranaike International Airport"}
+    ]
+  });
+  const budget = Number(String(body.budget).replace(/,/g, ""));
+  const split = {Accommodation:40, Food:20, Travel:20, Shopping:10, Other:10};
+  const moods = [...new Set(chosen.flatMap(place => place.moods || []))].slice(0, 2);
+  const categories = [...new Set(chosen.map(place => place.category).filter(Boolean))].slice(0, 2);
+  return {
+    inputs: {...body, budget, experience_message: String(body.experience_message).trim()},
+    split, selections: {guides:[], agencies:[], shops:[]},
+    budget: {total: budget, breakdown: Object.keys(split).map(category => ({category, percent: split[category], amount: Math.round(budget * split[category] / 100)}))},
+    team: {guides:[], agencies:[], shops:[]},
+    itinerary: {
+      summary: {
+        nights, sightseeing_days: dayCount, meal_plan: body.meal_plan,
+        accommodation_cost_estimate: stay.cost_estimate, share_too_small: false, cheapest_night_price: perNight,
+        understood_moods: moods.length ? moods : ["Explore"], understood_categories: categories.length ? categories : ["Scenic"]
+      },
+      days, stays: [stay]
+    }
+  };
+}
 async function loadHome(reset){
   if(reset){ homeState.page = 1; homeState.items = []; }
   const per = 12;
@@ -947,7 +1050,7 @@ async function renderItinerary(sub){
     <div class="it-layout"><aside class="side"><nav aria-label="Itinerary sections" id="side"></nav></aside><section id="panel"><p class="loading">Loading…</p></section></div>`;
   queueScene();
   await trip().catch(()=>{});
-  if(!TRIP) TRIP = {inputs:null, split:{Accommodation:40, Food:20, Travel:20, Shopping:10, Other:10}, selections:{guides:[], agencies:[], shops:[]}, itinerary:null};
+  if(!TRIP) TRIP = recallHosted() || {inputs:null, split:{Accommodation:40, Food:20, Travel:20, Shopping:10, Other:10}, selections:{guides:[], agencies:[], shops:[]}, itinerary:null};
   drawSide(sub);
   ({plan:renderPlan, saved:renderSaved, budget:renderBudget, guides:()=>renderDir("guides"), agencies:()=>renderDir("agencies"), shopping:()=>renderDir("shops")})[sub]();
 }
@@ -995,14 +1098,23 @@ function renderForm(p, isEdit){
   if(isEdit) $("#p-cancel").onclick = () => renderPlan(false);
   $("#p-form").addEventListener("submit", async e => {
     e.preventDefault(); const b = $("#p-go"); b.disabled = true; b.textContent = "Planning your trip…";
+    const body = {
+      experience_message:$("#p-msg").value, arrival_date:$("#p-ad").value, arrival_time:$("#p-at").value,
+      departure_date:$("#p-dd").value, departure_time:$("#p-dt").value, budget:$("#p-b").value,
+      comfort_level:(document.querySelector('input[name="p-c"]:checked')||{}).value,
+      meal_plan:(document.querySelector('input[name="p-m"]:checked')||{}).value
+    };
+    const missing = tripFieldErrors(body);
+    if(missing.length){ errorBox($("#p-err"), missing); $("#p-err").scrollIntoView({block:"center"}); return; }
     try{
-      TRIP = await api("/api/trip/plan", {method:"POST", body:{
-        experience_message:$("#p-msg").value, arrival_date:$("#p-ad").value, arrival_time:$("#p-at").value,
-        departure_date:$("#p-dd").value, departure_time:$("#p-dt").value, budget:$("#p-b").value,
-        comfort_level:(document.querySelector('input[name="p-c"]:checked')||{}).value,
-        meal_plan:(document.querySelector('input[name="p-m"]:checked')||{}).value}});
-      renderPlanView($("#panel"));
-    }catch(err){ errorBox($("#p-err"), err.errors || ["The trip planner could not be reached. Open the app on this computer, then try again."]); $("#p-err").scrollIntoView({block:"center"}); }
+      TRIP = await api("/api/trip/plan", {method:"POST", body});
+    }catch(err){
+      const unreachable = !err.errors || err.errors[0] === "Something went wrong. Try again.";
+      if(!unreachable){ errorBox($("#p-err"), err.errors); $("#p-err").scrollIntoView({block:"center"}); return; }
+      try{ TRIP = await hostedTrip(body); rememberHosted(TRIP); }
+      catch(e){ errorBox($("#p-err"), ["The trip could not be built. Try again."]); $("#p-err").scrollIntoView({block:"center"}); return; }
+    }
+    renderPlanView($("#panel"));
     finally{ if($("#p-go")){ b.disabled = false; b.textContent = isEdit ? "Update my itinerary" : "Create my itinerary"; } }
   });
 }
