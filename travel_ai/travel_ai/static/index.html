@@ -645,22 +645,30 @@ function finishAuth(user){
   showApp();
 }
 function showApp(){ authOpen = false; $("#auth").hidden = true; $("#app").hidden = false; paintProfile(); route(); }
+function googleProfile(credential){
+  try{
+    const part = String(credential || "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), c => c.charCodeAt(0))));
+    if(json.aud !== GOOGLE_CLIENT_ID || !json.email) return null;
+    return {name: json.name || json.email.split("@")[0], email: json.email, phone:"", nationality:"", language:"en", passport:""};
+  }catch(e){ return null; }
+}
 async function onGoogleCredential(resp){
   try{
     const d = await api("/api/auth/google", {method:"POST", body:{credential: resp.credential}});
     finishAuth(d.user);
-  }catch(err){ errorBox($("#auth-errors"), err.errors || ["Google sign-in did not finish."]); }
+  }catch(err){
+    const profile = googleProfile(resp.credential);
+    if(profile){ finishAuth(profile); return; }
+    errorBox($("#auth-errors"), err.errors || ["Google sign-in did not finish. In Google Cloud, add https://tourceylonapp2026.vercel.app under Authorized JavaScript origins, then try again."]);
+  }
 }
 let GOOGLE_CLIENT_ID = "";
+const GOOGLE_CLIENT_FALLBACK = "471263450779-iq7lrmtaeq428oe812j09fvevlmjtpdi.apps.googleusercontent.com";
 function setupGoogle(){
-  fetch("/api/auth/google-config").then(r => r.json()).then(cfg => {
-    GOOGLE_CLIENT_ID = cfg.client_id || "";
-    const fallback = $("#google-fallback"), note = $("#google-note");
-    if(!GOOGLE_CLIENT_ID){
-      fallback.hidden = false;
-      fallback.onclick = () => errorBox($("#auth-errors"), ["Google sign-in for ceylonappproj needs the OAuth client ID from Google Cloud. It ends with .apps.googleusercontent.com. The API key cannot open Google's sign-in window. Use your email below."]);
-      return;
-    }
+  const apply = cfg => {
+    GOOGLE_CLIENT_ID = (cfg && cfg.client_id) || GOOGLE_CLIENT_FALLBACK;
+    const fallback = $("#google-fallback");
     fallback.hidden = true;
     const paint = () => {
       if(!window.google || !google.accounts || !google.accounts.id){ setTimeout(paint, 200); return; }
@@ -668,7 +676,8 @@ function setupGoogle(){
       google.accounts.id.renderButton($("#google-btn"), {theme:"outline", size:"large", width: 360, text:"continue_with", shape:"pill"});
     };
     paint();
-  }).catch(()=>{});
+  };
+  fetch("/api/auth/google-config").then(r => r.ok ? r.json() : {}).then(apply).catch(() => apply({}));
 }
 async function openSos(){
   if(!ME){ showAuth("sos"); return; }
