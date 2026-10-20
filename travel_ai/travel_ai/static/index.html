@@ -697,6 +697,10 @@ async function openSos(){
     errorBox($("#profile-errors"), ["Add your passport number, then tap Save before using SOS."]);
     return;
   }
+  if(!ON_DEVICE){
+    location.href = "/static/sos/";
+    return;
+  }
   try{
     const d = await api("/api/auth/sos-handoff", {method:"POST", body:{}});
     location.href = "http://localhost:5175/?handoff=" + encodeURIComponent(d.token);
@@ -706,9 +710,7 @@ async function openSos(){
     const note = document.createElement("div");
     note.className = "notice warn";
     note.style.margin = "0 0 16px";
-    note.innerHTML = ON_DEVICE
-      ? "The SOS desk app is not running. Start it on this computer, then open SOS again."
-      : "Your profile is saved on this phone. The live SOS desk still needs the TourCeylon SOS app on a computer. Emergency numbers below work now.";
+    note.innerHTML = "The SOS desk app is not running. Start it on this computer, then open SOS again.";
     const view = $("#view");
     if(view && view.firstChild) view.insertBefore(note, view.firstChild);
     else if(view) view.prepend(note);

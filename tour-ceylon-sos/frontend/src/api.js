@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { APP, ON_DEVICE } from './hostLinks'
 
 export const API_URL = import.meta.env.VITE_API_URL || ''
 
@@ -10,7 +11,7 @@ export const session = {
 }
 
 export function apiFor(role) {
-  const client = axios.create({ baseURL: API_URL, timeout: 30000 })
+  const client = axios.create({ baseURL: API_URL, timeout: 30000, withCredentials: !ON_DEVICE })
   client.interceptors.request.use((cfg) => {
     const token = session.get(role)
     if (token) cfg.headers.Authorization = `Bearer ${token}`
@@ -21,7 +22,9 @@ export function apiFor(role) {
       session.clear(role)
       const onPoliceLogin = window.location.pathname.includes('/police/login')
       if (role === 'police' ? !onPoliceLogin : !window.location.pathname.includes('/police')) {
-        window.location.href = role === 'police' ? '/police/login' : 'http://127.0.0.1:5000/#/sos'
+        window.location.href = role === 'police'
+          ? `${import.meta.env.BASE_URL.replace(/\/?$/, '/') }police/login`.replace(/\/+/g, '/')
+          : `${APP}#/sos`
       }
     }
     return Promise.reject(err)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { session } from './api'
 import DashboardChrome from './components/DashboardChrome'
+import { APP, ON_DEVICE } from './hostLinks'
 import TouristLayout from './tourist/TouristLayout'
 import TouristDashboard from './tourist/TouristDashboard'
 import SafetyCard from './tourist/SafetyCard'
@@ -10,13 +11,46 @@ import PoliceDashboard from './police/PoliceDashboard'
 import IncidentPage from './police/IncidentPage'
 import ImmigrationPage from './police/ImmigrationPage'
 
-const TRAVEL = 'http://127.0.0.1:5000'
+function hostedGuestToken() {
+  try {
+    const profile = JSON.parse(localStorage.getItem('tc-me') || 'null')
+    if (!profile?.email) return null
+    const body = btoa(unescape(encodeURIComponent(JSON.stringify({
+      name: profile.name || 'Traveller',
+      email: profile.email,
+      phone: profile.phone || '',
+      nationality: profile.nationality || '',
+      passport: profile.passport || '',
+      language: profile.language || 'en',
+    })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    return `hosted.${body}`
+  } catch {
+    return null
+  }
+}
 
 function AccountGate({ children }) {
-  const [ready, setReady] = useState(() => !new URLSearchParams(window.location.search).get('handoff'))
+  const [ready, setReady] = useState(() => {
+    if (new URLSearchParams(window.location.search).get('handoff')) return false
+    if (session.get('tourist')) return true
+    if (!ON_DEVICE) {
+      const guest = hostedGuestToken()
+      if (guest) {
+        session.set('tourist', guest)
+        return true
+      }
+    }
+    return true
+  })
   useEffect(() => {
     const handoff = new URLSearchParams(window.location.search).get('handoff')
-    if (!handoff) return undefined
+    if (!handoff) {
+      if (!session.get('tourist') && !ON_DEVICE) {
+        const guest = hostedGuestToken()
+        if (guest) session.set('tourist', guest)
+      }
+      return undefined
+    }
     let cancelled = false
     fetch('/api/auth/handoff', {
       method: 'POST',
@@ -31,8 +65,14 @@ function AccountGate({ children }) {
       window.history.replaceState({}, '', url.pathname + url.search + url.hash)
       if (!cancelled) setReady(true)
     }).catch(() => {
+      const guest = hostedGuestToken()
+      if (guest) {
+        session.set('tourist', guest)
+        if (!cancelled) setReady(true)
+        return
+      }
       session.clear('tourist')
-      window.location.replace(`${TRAVEL}/#/sos`)
+      window.location.replace(`${APP}#/sos`)
     })
     return () => { cancelled = true }
   }, [])
@@ -43,7 +83,14 @@ function AccountGate({ children }) {
 function Guard({ role, children }) {
   if (!session.get(role)) {
     if (role === 'police') return <Navigate to="/police/login" replace />
-    window.location.replace(`${TRAVEL}/#/sos`)
+    if (!ON_DEVICE) {
+      const guest = hostedGuestToken()
+      if (guest) {
+        session.set('tourist', guest)
+        return children
+      }
+    }
+    window.location.replace(`${APP}#/sos`)
     return null
   }
   return children

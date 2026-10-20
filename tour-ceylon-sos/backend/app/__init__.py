@@ -1,15 +1,18 @@
 """Tour Ceylon SOS backend."""
 
-from pathlib import Path
 
-from flask import Flask, jsonify
-from flask_cors import CORS
+def create_app(config_object=None):
+    from pathlib import Path
 
-from app.config import Config
-from app.extensions import db, jwt, socketio
+    from flask import Flask, jsonify
+    from flask_cors import CORS
 
+    from app.config import Config
+    from app.extensions import db, jwt, socketio
 
-def create_app(config_object=Config):
+    if config_object is None:
+        config_object = Config
+
     app = Flask(__name__)
     app.config.from_object(config_object)
     Path(app.config["UPLOAD_FOLDER"]).mkdir(parents=True, exist_ok=True)

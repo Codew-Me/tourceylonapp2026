@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { session, touristApi } from "../api";
+import { APP, LOGO, RISK, SOS, WELLNESS } from "../hostLinks";
 import "./dashboard-chrome.css";
 
-const APP = "http://127.0.0.1:5000";
-const SOS = "http://localhost:5175/";
 const LANG = { en: "English", si: "Sinhala", ta: "Tamil", de: "German", fr: "French", es: "Spanish", it: "Italian", ru: "Russian", zh: "Chinese", ja: "Japanese", ko: "Korean", hi: "Hindi", ar: "Arabic", nl: "Dutch" };
 
 function ProfileMenu({ onWho }) {
@@ -27,7 +26,7 @@ function ProfileMenu({ onWho }) {
     .toUpperCase();
   const signOut = () => {
     session.clear("tourist");
-    window.location.href = `${APP}/#/logout`;
+    window.location.href = `${APP}#/logout`;
   };
   return (
     <div className="tc-profile">
@@ -46,7 +45,7 @@ function ProfileMenu({ onWho }) {
             <div><dt>Passport</dt><dd>{me?.passport || "Not added"}</dd></div>
             <div><dt>Language</dt><dd>{LANG[me?.language] || me?.language || "English"}</dd></div>
           </dl>
-          <a href={`${APP}/#/profile`}>Edit profile</a>
+          <a href={`${APP}#/profile`}>Edit profile</a>
           <button type="button" onClick={signOut}>Sign out</button>
         </div>
       )}
@@ -55,10 +54,10 @@ function ProfileMenu({ onWho }) {
 }
 
 const NAV = [
-  { href: `${APP}/#/home`, label: "Home" },
-  { href: `${APP}/#/itinerary/plan`, label: "Itinerary" },
-  { href: "http://127.0.0.1:5003/", label: "Wellness" },
-  { href: "http://127.0.0.1:5182/", label: "Risk analyst" },
+  { href: `${APP}#/home`, label: "Home" },
+  { href: `${APP}#/itinerary/plan`, label: "Itinerary" },
+  { href: WELLNESS, label: "Wellness" },
+  { href: RISK, label: "Risk analyst" },
   { href: SOS, label: "SOS", current: true },
 ];
 
@@ -67,7 +66,7 @@ export default function DashboardChrome({ children }) {
   const [who, setWho] = useState("");
   const withWho = (href) => {
     if (!who) return href;
-    const url = new URL(href);
+    const url = new URL(href, window.location.origin);
     url.searchParams.set("who", who);
     return url.toString();
   };
@@ -78,8 +77,8 @@ export default function DashboardChrome({ children }) {
     <div className="tc-dash">
       <header className="tc-dash-top">
         <div className="tc-dash-wrap tc-dash-bar">
-          <a className="tc-dash-brand" href={`${APP}/#/home`}>
-            <img src="/logo.png" alt="" />
+          <a className="tc-dash-brand" href={`${APP}#/home`}>
+            <img src={LOGO} alt="" />
             TourCeylon
           </a>
           <button type="button" className="nav-toggle" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
@@ -101,17 +100,17 @@ export default function DashboardChrome({ children }) {
       <footer className="tc-dash-foot">
         <div className="tc-dash-wrap tc-dash-grid">
           <div className="tc-dash-brand-col">
-            <a className="tc-dash-brand" href={`${APP}/#/home`}>
-              <img src="/logo.png" alt="" />
+            <a className="tc-dash-brand" href={`${APP}#/home`}>
+              <img src={LOGO} alt="" />
               TourCeylon
             </a>
             <p>Explore Sri Lanka&apos;s cultural and natural heritage with our curated journeys.</p>
           </div>
           <div className="tc-dash-col">
             <h3>Experience Lanka</h3>
-            <a href={`${APP}/#/home`}>Sigiriya Tours</a>
-            <a href={`${APP}/#/itinerary/plan`}>Beach Stays</a>
-            <a href={`${APP}/#/home`}>Cultural Festivals</a>
+            <a href={`${APP}#/home`}>Sigiriya Tours</a>
+            <a href={`${APP}#/itinerary/plan`}>Beach Stays</a>
+            <a href={`${APP}#/home`}>Cultural Festivals</a>
           </div>
           <div className="tc-dash-col">
             <h3>Stay Connected</h3>

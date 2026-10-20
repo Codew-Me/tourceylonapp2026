@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// In development the backend runs on :5000; API, uploads and Socket.IO are proxied.
+// In development the backend runs on :5002; API, uploads and Socket.IO are proxied.
+// Hosted build: npm run build -- --base=/static/sos/
 export default defineConfig({
   plugins: [react()],
+  base: process.env.VITE_BASE || '/',
   server: {
     port: 5175,
     strictPort: true,

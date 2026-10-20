@@ -1,5 +1,13 @@
 {
+  "functions": {
+    "api/index.py": {
+      "memory": 1024,
+      "maxDuration": 30,
+      "includeFiles": "{api/data/**,tour-ceylon-sos/backend/app/ml/**,tour-ceylon-sos/backend/app/services/classifier.py,tour-ceylon-sos/backend/app/services/guidance.py,tour-ceylon-sos/backend/app/__init__.py,tour-ceylon-sos/backend/app/ml/__init__.py}"
+    }
+  },
   "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/static/:path*", "destination": "/travel_ai/travel_ai/static/:path*" },
     { "source": "/", "destination": "/travel_ai/travel_ai/static/index.html" }
   ]
