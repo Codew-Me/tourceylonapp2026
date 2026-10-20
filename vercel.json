@@ -3,7 +3,8 @@
     "api/index.py": {
       "memory": 1024,
       "maxDuration": 30,
-      "includeFiles": "{api/data/**,tour-ceylon-sos/backend/app/ml/**,tour-ceylon-sos/backend/app/services/classifier.py,tour-ceylon-sos/backend/app/services/guidance.py,tour-ceylon-sos/backend/app/__init__.py,tour-ceylon-sos/backend/app/ml/__init__.py}"
+      "includeFiles": "api/data/**",
+      "excludeFiles": "{risk-management1_final_20261018_153823/**,wellness/**,travel_ai/**,tour-ceylon-sos/frontend/**,tour-ceylon-sos/backend/data/**,tour-ceylon-sos/backend/tests/**,tour-ceylon-sos/backend/uploads/**,tour-ceylon-sos/backend/**/*.xlsx,tour-ceylon-sos/backend/**/*.csv,tour-ceylon-sos/immigration/**,**/*.db}"
     }
   },
   "rewrites": [
