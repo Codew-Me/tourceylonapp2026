@@ -795,7 +795,12 @@ async function route(){
   if(tab === "sos") return openSos();
   location.hash = "#/home";
 }
-async function trip(force){ if(!TRIP || force) TRIP = await api("/api/trip"); return TRIP; }
+async function trip(force){
+  if(TRIP && !force) return TRIP;
+  try{ TRIP = await api("/api/trip"); }
+  catch(e){ TRIP = recallHosted(); }
+  return TRIP;
+}
 
 // ============================ home ============================
 let homeState = {q:"", category:"", page:1, items:[], total:0};
@@ -1097,25 +1102,47 @@ function renderForm(p, isEdit){
     </div>`;
   if(isEdit) $("#p-cancel").onclick = () => renderPlan(false);
   $("#p-form").addEventListener("submit", async e => {
-    e.preventDefault(); const b = $("#p-go"); b.disabled = true; b.textContent = "Planning your trip…";
+    e.preventDefault();
+    const b = $("#p-go");
+    b.disabled = true;
+    b.textContent = "Planning your trip…";
     const body = {
       experience_message:$("#p-msg").value, arrival_date:$("#p-ad").value, arrival_time:$("#p-at").value,
       departure_date:$("#p-dd").value, departure_time:$("#p-dt").value, budget:$("#p-b").value,
       comfort_level:(document.querySelector('input[name="p-c"]:checked')||{}).value,
       meal_plan:(document.querySelector('input[name="p-m"]:checked')||{}).value
     };
-    const missing = tripFieldErrors(body);
-    if(missing.length){ errorBox($("#p-err"), missing); $("#p-err").scrollIntoView({block:"center"}); return; }
     try{
-      TRIP = await api("/api/trip/plan", {method:"POST", body});
-    }catch(err){
-      const unreachable = !err.errors || err.errors[0] === "Something went wrong. Try again.";
-      if(!unreachable){ errorBox($("#p-err"), err.errors); $("#p-err").scrollIntoView({block:"center"}); return; }
-      try{ TRIP = await hostedTrip(body); rememberHosted(TRIP); }
-      catch(e){ errorBox($("#p-err"), ["The trip could not be built. Try again."]); $("#p-err").scrollIntoView({block:"center"}); return; }
+      const missing = tripFieldErrors(body);
+      if(missing.length){
+        errorBox($("#p-err"), missing);
+        $("#p-err").scrollIntoView({block:"center"});
+        return;
+      }
+      try{
+        TRIP = await api("/api/trip/plan", {method:"POST", body});
+      }catch(err){
+        const msg = (err.errors && err.errors[0]) || "";
+        const unreachable = !err.errors || msg === "Something went wrong. Try again." || /NOT_FOUND|page could not be found/i.test(msg);
+        if(!unreachable){
+          errorBox($("#p-err"), err.errors);
+          $("#p-err").scrollIntoView({block:"center"});
+          return;
+        }
+        TRIP = await hostedTrip(body);
+        rememberHosted(TRIP);
+      }
+      errorBox($("#p-err"), []);
+      renderPlanView($("#panel"));
+    }catch(e){
+      errorBox($("#p-err"), ["The trip could not be built. Fill every field, including budget, then try again."]);
+      $("#p-err").scrollIntoView({block:"center"});
+    }finally{
+      if($("#p-go")){
+        b.disabled = false;
+        b.textContent = isEdit ? "Update my itinerary" : "Create my itinerary";
+      }
     }
-    renderPlanView($("#panel"));
-    finally{ if($("#p-go")){ b.disabled = false; b.textContent = isEdit ? "Update my itinerary" : "Create my itinerary"; } }
   });
 }
 
